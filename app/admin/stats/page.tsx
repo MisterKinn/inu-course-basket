@@ -1,0 +1,26 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AdminNotice, AdminShell } from "@/components/admin/admin-shell";
+import { formatPrice } from "@/lib/types";
+import styles from "../admin.module.css";
+
+type Stats = { summary: { today: number; week: number; month: number; all: number }; monthly: { key: string; value: number }[]; categories: { name: string; value: number }[]; popular: { name: string; professor: string; count: number; revenue: number }[] };
+export default function AdminStatsPage() {
+  const [data, setData] = useState<Stats | null>(null); const [error, setError] = useState("");
+  const [downloadOpen, setDownloadOpen] = useState(false); const [from, setFrom] = useState(""); const [to, setTo] = useState("");
+  useEffect(() => { fetch("/api/admin/stats").then(async (response) => { const result = await response.json(); if (!response.ok) throw new Error(result.message); return result; }).then(setData).catch((caught) => setError(caught.message)); }, []);
+  async function downloadCsv() {
+    if (from && to && from > to) { setError("시작일은 종료일보다 늦을 수 없습니다."); return; }
+    const params = new URLSearchParams({ export: "1" }); if (from) params.set("from", from); if (to) params.set("to", to);
+    const response = await fetch(`/api/admin/stats?${params}`); const result = await response.json();
+    if (!response.ok) { setError(result.message ?? "정산 데이터를 불러오지 못했습니다."); return; }
+    const headers = ["주문번호", "회원ID", "신청일시", "상태", "주문학점", "주문금액", "교과목명", "담당교수", "교과목학점", "교과목금액"];
+    const rows = result.data.map((row: Record<string, unknown>) => [row.order_id, row.user_id, row.ordered_at, row.status, row.order_total_credits, row.order_total_price, row.course_name, row.professor, row.credits, row.item_price]);
+    const csv = [headers, ...rows].map((row) => row.map((cell: unknown) => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = `inu-settlement-${from || "all"}-${to || "all"}.csv`; anchor.click(); URL.revokeObjectURL(url); setDownloadOpen(false);
+  }
+  const monthlyMax = Math.max(1, ...(data?.monthly.map((item) => item.value) ?? [1])); const categoryMax = Math.max(1, ...(data?.categories.map((item) => item.value) ?? [1]));
+  return <AdminShell title="정산 및 매출 현황">{error && <AdminNotice error>{error}</AdminNotice>}<div className={styles.toolbar}><button onClick={() => setDownloadOpen(true)}>정산 데이터 다운로드</button></div><div className={styles.cards}>{[["오늘", data?.summary.today], ["이번 주", data?.summary.week], ["이번 달", data?.summary.month], ["전체", data?.summary.all]].map(([label, value]) => <div className={styles.card} key={String(label)}><span>{label} 매출</span><strong>{typeof value === "number" ? `₩${formatPrice(value)}` : "—"}</strong></div>)}</div><div className={styles.panel}><h2>최근 6개월 매출</h2><div className={styles.chart}>{data?.monthly.map((item) => <div className={styles.bar} key={item.key}><b>{item.value ? formatPrice(item.value) : "0"}</b><i style={{ height: `${Math.max(3, item.value / monthlyMax * 150)}px` }} /><span>{item.key}</span></div>)}</div></div><div className={styles.panel}><h2>이수구분별 신청 매출</h2><div className={styles.categoryBars}>{data?.categories.map((item) => <div key={item.name}><span>{item.name}</span><i style={{ width: `${Math.max(2, item.value / categoryMax * 100)}%` }} /><b>₩{formatPrice(item.value)}</b></div>)}</div></div><div className={styles.panel}><h2>인기 교과목 TOP 10</h2><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>순위</th><th>교과목명</th><th>담당교수</th><th>신청 횟수</th><th>총 수강가격</th></tr></thead><tbody>{data?.popular.map((item, index) => <tr key={`${item.name}-${item.professor}`}><td>{index + 1}</td><td>{item.name}</td><td>{item.professor}</td><td>{item.count}</td><td>₩{formatPrice(item.revenue)}</td></tr>)}</tbody></table></div></div>{downloadOpen && <div className={styles.modalLayer} onClick={() => setDownloadOpen(false)}><div className={styles.modal} onClick={(event) => event.stopPropagation()}><h2>정산 기간 선택</h2><div className={styles.form}><label>시작일<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>종료일<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setDownloadOpen(false)}>취소</button><button className={styles.primary} onClick={downloadCsv}>CSV 다운로드</button></div></div></div></div>}</AdminShell>;
+}

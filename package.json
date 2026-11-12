@@ -10,7 +10,9 @@
     "db:import": "node --env-file=.env.local scripts/import-courses.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.81.1",
+    "@supabase/ssr": "0.8.0",
+    "@supabase/supabase-js": "2.81.1",
+    "@tosspayments/tosspayments-sdk": "^2.10.0",
     "next": "16.4.6",
     "react": "19.2.8",
     "react-dom": "19.2.8"

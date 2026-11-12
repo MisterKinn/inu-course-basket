@@ -1,9 +1,12 @@
 "use client";
 
 import Image from "next/image";
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import Link from "next/link";
+import { type SupabaseClient, type User } from "@supabase/supabase-js";
 import { useEffect, useMemo, useState } from "react";
 import styles from "./page.module.css";
+import { AdminAccessButton } from "@/components/admin-access-button";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type Course = {
   id: number; category: string; area: string; code: string; name: string; englishName: string;
@@ -31,13 +34,8 @@ const MENU = [
   { label: "심화교양", areas: ["과학기술", "사회", "예술체육", "외국어", "인문"] },
 ] as const;
 
-let supabase: SupabaseClient | null | undefined;
 function getSupabase() {
-  if (supabase !== undefined) return supabase;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  supabase = url && key ? createClient(url, key) : null;
-  return supabase;
+  return getSupabaseBrowserClient();
 }
 
 function toCourse(row: CourseRow): Course {
@@ -168,10 +166,6 @@ export default function Home() {
   async function logout() {
     await getSupabase()?.auth.signOut(); setUser(null); setCartIds([]); setOrders([]); setView("courses"); setToast("로그아웃했습니다.");
   }
-  function openProtected(nextView: View) {
-    if (!user) { setLoginOpen(true); setToast("로그인 후 이용할 수 있습니다."); return; }
-    setView(nextView); window.scrollTo({ top: 0, behavior: "smooth" });
-  }
   async function clearCart() {
     const client = getSupabase();
     if (!client || !user) return;
@@ -192,14 +186,14 @@ export default function Home() {
     <header className={styles.header}>
       <button className={styles.mobileMenuButton} onClick={() => setMobileMenu(true)} aria-label="분류 메뉴 열기">☰</button>
       <button className={styles.brand} onClick={() => { setView("courses"); selectFilter("전체"); }}><span>INU</span><div><strong>기초교육원</strong><small>COURSE MARKET</small></div></button>
-      <nav><button onClick={() => openProtected("orders")}>신청내역</button><button className={styles.cartLink} onClick={() => openProtected("cart")}>장바구니 {cartIds.length > 0 && <b>{cartIds.length}</b>}</button>{user ? <div className={styles.profile}><span>{user.avatar ? <Image src={user.avatar} alt="" width={30} height={30} /> : user.name.slice(0, 1)}</span><div><strong>{user.name}</strong><button onClick={logout}>로그아웃</button></div></div> : <button className={styles.loginButton} onClick={() => setLoginOpen(true)}>로그인</button>}</nav>
+      <nav><Link href="/orders">신청내역</Link><Link className={styles.cartLink} href="/cart">장바구니 {cartIds.length > 0 && <b>{cartIds.length}</b>}</Link>{user ? <div className={styles.profile}><span>{user.avatar ? <Image src={user.avatar} alt="" width={30} height={30} /> : user.name.slice(0, 1)}</span><div><strong>{user.name}</strong><button onClick={logout}>로그아웃</button></div></div> : <button className={styles.loginButton} onClick={() => setLoginOpen(true)}>로그인</button>}</nav>
     </header>
 
     <aside className={`${styles.sidebar} ${mobileMenu ? styles.sidebarOpen : ""}`}>
-      <div className={styles.sideTop}><span>COURSE CATEGORY</span><button onClick={() => setMobileMenu(false)}>×</button></div>
+      <div className={styles.sideTop}><span>교과목 분류</span><button onClick={() => setMobileMenu(false)}>×</button></div>
       <button className={category === "전체" ? styles.activeMenu : ""} onClick={() => selectFilter("전체")}>전체 교과목 <span>{courses.length}</span></button>
       {MENU.map((group) => <div className={styles.menuGroup} key={group.label}><button className={category === group.label && area === "전체" ? styles.activeMenu : ""} onClick={() => selectFilter(group.label)}><strong>{group.label}</strong><span>{courses.filter((course) => course.category === group.label).length}</span></button>{group.areas.map((item) => <button key={item} className={area === item ? styles.activeSub : ""} onClick={() => selectFilter(group.label, item)}>{item.replace(/^\(핵심\)/, "")}</button>)}</div>)}
-      <div className={styles.sideNote}><b>2026 교양과목</b><p>526개 강좌를 한곳에서 비교하고 나만의 수강 후보를 담아보세요.</p></div>
+      <div className={styles.sideNote}><b>2026 교양과목</b><p>526개 강좌를 한곳에서 비교하고 나만의 수강 후보를 담아보세요.</p></div><AdminAccessButton />
     </aside>
     {mobileMenu && <button className={styles.mobileBackdrop} onClick={() => setMobileMenu(false)} aria-label="메뉴 닫기" />}
 
