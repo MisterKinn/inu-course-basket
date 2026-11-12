@@ -34,6 +34,15 @@ const MENU = [
   { label: "심화교양", areas: ["과학기술", "사회", "예술체육", "외국어", "인문"] },
 ] as const;
 
+function shuffleCourses(courses: Course[]) {
+  const shuffled = [...courses];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
 function getSupabase() {
   return getSupabaseBrowserClient();
 }
@@ -84,6 +93,7 @@ function CourseCard({ course, inCart, onDetail, onCart }: { course: Course; inCa
 
 export default function Home() {
   const [courses, setCourses] = useState<Course[]>([]);
+  const [featuredCourses, setFeaturedCourses] = useState<Record<string, Course[]>>({});
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [searchBy, setSearchBy] = useState<"name" | "professor">("name");
@@ -107,7 +117,14 @@ export default function Home() {
     }
     client.from("courses").select("*").order("id").then(({ data, error }) => {
       if (error) setLoadError(`과목 데이터를 불러오지 못했습니다: ${error.message}`);
-      else setCourses((data as CourseRow[]).map(toCourse));
+      else {
+        const nextCourses = (data as CourseRow[]).map(toCourse);
+        setCourses(nextCourses);
+        setFeaturedCourses(Object.fromEntries(MENU.map((group) => [
+          group.label,
+          shuffleCourses(nextCourses.filter((course) => course.category === group.label)).slice(0, 8),
+        ])));
+      }
     });
     const syncSession = (authUser: User | null) => {
       setUser(authUser ? toAppUser(authUser) : null);
@@ -203,7 +220,7 @@ export default function Home() {
         <section className={styles.searchPanel} id="catalog"><div className={styles.searchTabs}><button className={searchBy === "name" ? styles.searchActive : ""} onClick={() => setSearchBy("name")}>교과목명</button><button className={searchBy === "professor" ? styles.searchActive : ""} onClick={() => setSearchBy("professor")}>담당교수</button></div><div className={styles.searchRow}><label><span>⌕</span><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder={searchBy === "name" ? "듣고 싶은 교과목을 검색하세요" : "교수명을 입력하세요"} /></label><select value={category} onChange={(event) => { setCategory(event.target.value); setArea("전체"); setPage(1); }}><option>전체</option>{MENU.map((group) => <option key={group.label}>{group.label}</option>)}</select><select value={area} onChange={(event) => { setArea(event.target.value); setPage(1); }}><option>전체</option>{MENU.flatMap((group) => group.areas).map((item) => <option key={item}>{item}</option>)}</select></div></section>
         {loadError && <p className={styles.error}>{loadError}</p>}
         {!courses.length && !loadError && <div className={styles.loading}>과목 목록을 불러오고 있습니다…</div>}
-        {isBrowsing ? <section className={styles.catalogSection}><div className={styles.sectionHeading}><div><span>SEARCH RESULT</span><h2>{area !== "전체" ? area.replace(/^\(핵심\)/, "") : category !== "전체" ? category : `“${query}” 검색 결과`}</h2></div><p>총 <b>{filtered.length}</b>개의 교과목</p></div><div className={styles.courseGrid}>{visibleCourses.map((course) => <CourseCard key={course.id} course={course} inCart={cartIds.includes(course.id)} onDetail={() => setSelected(course)} onCart={() => toggleCart(course)} />)}</div>{!filtered.length && <div className={styles.empty}>조건에 맞는 교과목이 없습니다.<button onClick={() => { setQuery(""); selectFilter("전체"); }}>전체 과목 보기</button></div>}{pageCount > 1 && <div className={styles.pagination}><button disabled={page === 1} onClick={() => setPage((current) => current - 1)}>← 이전</button><span>{page} / {pageCount}</span><button disabled={page === pageCount} onClick={() => setPage((current) => current + 1)}>다음 →</button></div>}</section> : MENU.map((group) => { const items = courses.filter((course) => course.category === group.label).slice(0, 8); return <section className={styles.catalogSection} key={group.label}><div className={styles.sectionHeading}><div><span>CURATED COURSES</span><h2>{group.label === "기초교양" ? "학문의 기초" : group.label}</h2></div><button onClick={() => selectFilter(group.label)}>전체보기 +</button></div><div className={styles.courseGrid}>{items.map((course) => <CourseCard key={course.id} course={course} inCart={cartIds.includes(course.id)} onDetail={() => setSelected(course)} onCart={() => toggleCart(course)} />)}</div></section>; })}
+        {isBrowsing ? <section className={styles.catalogSection}><div className={styles.sectionHeading}><div><span>SEARCH RESULT</span><h2>{area !== "전체" ? area.replace(/^\(핵심\)/, "") : category !== "전체" ? category : `“${query}” 검색 결과`}</h2></div><p>총 <b>{filtered.length}</b>개의 교과목</p></div><div className={styles.courseGrid}>{visibleCourses.map((course) => <CourseCard key={course.id} course={course} inCart={cartIds.includes(course.id)} onDetail={() => setSelected(course)} onCart={() => toggleCart(course)} />)}</div>{!filtered.length && <div className={styles.empty}>조건에 맞는 교과목이 없습니다.<button onClick={() => { setQuery(""); selectFilter("전체"); }}>전체 과목 보기</button></div>}{pageCount > 1 && <div className={styles.pagination}><button disabled={page === 1} onClick={() => setPage((current) => current - 1)}>← 이전</button><span>{page} / {pageCount}</span><button disabled={page === pageCount} onClick={() => setPage((current) => current + 1)}>다음 →</button></div>}</section> : MENU.map((group) => { const items = featuredCourses[group.label] ?? []; return <section className={styles.catalogSection} key={group.label}><div className={styles.sectionHeading}><div><span>CURATED COURSES</span><h2>{group.label === "기초교양" ? "학문의 기초" : group.label}</h2></div><button onClick={() => selectFilter(group.label)}>전체보기 +</button></div><div className={styles.courseGrid}>{items.map((course) => <CourseCard key={course.id} course={course} inCart={cartIds.includes(course.id)} onDetail={() => setSelected(course)} onCart={() => toggleCart(course)} />)}</div></section>; })}
       </>}
 
       {view === "cart" && <section className={styles.accountPage}><div className={styles.pageHeading}><span>MY COURSE BAG</span><h1>장바구니</h1><p>신청할 교과목과 학점, 예상 금액을 확인하세요.</p></div><div className={styles.cartLayout}><div className={styles.cartList}>{cartCourses.length ? cartCourses.map((course) => <article key={course.id}><div><span>{course.category} · {course.area.replace(/^\(핵심\)/, "")}</span><button onClick={() => toggleCart(course)}>×</button></div><button className={styles.cartCourseName} onClick={() => setSelected(course)}>{course.name} ↗</button><p>{course.professor} 교수 · {course.periodSchedule || "시간 미정"}</p><footer><b>{course.credits}학점</b><strong>₩{formatPrice(course.price)}</strong></footer></article>) : <div className={styles.empty}>아직 담긴 교과목이 없습니다.<button onClick={() => setView("courses")}>교과목 둘러보기</button></div>}</div><aside className={styles.summary}><span>COURSE SUMMARY</span><h2>수강 신청 요약</h2><dl><div><dt>담긴 교과목</dt><dd>{cartCourses.length}개</dd></div><div><dt>총 신청 학점</dt><dd>{totalCredits}학점</dd></div><div><dt>총 수강가격</dt><dd>₩{formatPrice(totalPrice)}</dd></div></dl><button onClick={checkout} disabled={!cartCourses.length}>수강 신청하기</button><button className={styles.clearButton} onClick={clearCart} disabled={!cartCourses.length}>전체 삭제</button><p>신청 결과는 로그인한 계정의 데이터베이스에 저장되며 실제 결제는 발생하지 않습니다.</p></aside></div></section>}

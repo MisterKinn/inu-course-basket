@@ -9,12 +9,22 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
     const search = searchParams.get("search")?.trim() ?? "";
+    const sort = searchParams.get("sort") === "completion_area" ? "completion_area" : "completion_type";
     const from = (page - 1) * 20;
-    let query = getSupabaseAdminClient().from("courses").select("*", { count: "exact" }).order("completion_type").order("completion_area").order("course_name").range(from, from + 19);
+    const client = getSupabaseAdminClient();
+    const secondarySort = sort === "completion_type" ? "completion_area" : "completion_type";
+    let query = client.from("courses").select("*", { count: "exact" }).order(sort).order(secondarySort).order("course_name").range(from, from + 19);
     if (search) query = query.or(`course_name.ilike.%${search.replaceAll(",", "")}%,professor.ilike.%${search.replaceAll(",", "")}%`);
     const { data, count, error } = await query;
     if (error) throw error;
-    return NextResponse.json({ data, count: count ?? 0, page });
+    const courseIds = (data ?? []).map((course) => course.id);
+    const { data: cartItems, error: cartError } = courseIds.length
+      ? await client.from("cart_items").select("course_id").in("course_id", courseIds)
+      : { data: [], error: null };
+    if (cartError) throw cartError;
+    const cartCounts = new Map<number, number>();
+    for (const item of cartItems ?? []) cartCounts.set(Number(item.course_id), (cartCounts.get(Number(item.course_id)) ?? 0) + 1);
+    return NextResponse.json({ data: (data ?? []).map((course) => ({ ...course, cart_count: cartCounts.get(Number(course.id)) ?? 0 })), count: count ?? 0, page });
   } catch (error) { return adminError(error); }
 }
 
@@ -36,6 +46,7 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const id = Number(body.id);
     delete body.id;
+    delete body.cart_count;
     const { data, error } = await getSupabaseAdminClient().from("courses").update(body).eq("id", id).select().single();
     if (error) throw error;
     return NextResponse.json(data);

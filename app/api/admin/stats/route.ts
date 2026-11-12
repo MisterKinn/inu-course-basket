@@ -52,20 +52,29 @@ export async function GET(request: Request) {
     });
     const courseMap = new Map((courses ?? []).map((course) => [Number(course.id), course.completion_type]));
     const completedOrderIds = new Set(completed.map((order) => order.id));
-    const categoryTotals = new Map<string, number>();
+    const categoryTotals = new Map<string, { count: number; revenue: number }>();
     const popular = new Map<string, { name: string; professor: string; count: number; revenue: number }>();
     for (const item of items ?? []) {
       if (!completedOrderIds.has(item.order_id)) continue;
       const category = courseMap.get(Number(item.course_id)) ?? "기타";
-      categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + Number(item.price));
+      const categoryTotal = categoryTotals.get(category) ?? { count: 0, revenue: 0 };
+      categoryTotal.count += 1;
+      categoryTotal.revenue += Number(item.price);
+      categoryTotals.set(category, categoryTotal);
       const key = `${item.course_name}|${item.professor}`;
       const current = popular.get(key) ?? { name: item.course_name, professor: item.professor, count: 0, revenue: 0 };
       current.count += 1; current.revenue += Number(item.price); popular.set(key, current);
     }
+    const categoryRevenue = [...categoryTotals.values()].reduce((sum, item) => sum + item.revenue, 0);
     return NextResponse.json({
       summary: { today: revenueSince(since(1)), week: revenueSince(since(7)), month: revenueSince(new Date(now.getFullYear(), now.getMonth(), 1).getTime()), all: completed.reduce((sum, order) => sum + Number(order.total_price), 0) },
       monthly,
-      categories: [...categoryTotals].map(([name, value]) => ({ name, value })),
+      categories: [...categoryTotals].map(([name, item]) => ({
+        name,
+        count: item.count,
+        revenue: item.revenue,
+        revenueRatio: categoryRevenue ? item.revenue / categoryRevenue * 100 : 0,
+      })),
       popular: [...popular.values()].sort((a, b) => b.count - a.count).slice(0, 10),
     });
   } catch (error) { return adminError(error); }

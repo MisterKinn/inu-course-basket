@@ -5,7 +5,7 @@ import { AdminNotice, AdminShell } from "@/components/admin/admin-shell";
 import { formatPrice } from "@/lib/types";
 import styles from "../admin.module.css";
 
-type CourseRow = Record<string, string | number | boolean | null> & { id: number; course_name: string; professor: string; completion_type: string; completion_area: string; credits: number; price: number; capacity: number };
+type CourseRow = Record<string, string | number | boolean | null> & { id: number; course_name: string; professor: string; completion_type: string; completion_area: string; credits: number; price: number; capacity: number; cart_count?: number };
 const TEXT_FIELDS = [
   ["completion_type", "이수구분"], ["completion_area", "이수영역"], ["course_code", "학수번호"], ["course_name", "교과목명"], ["course_name_en", "영문 교과목명"], ["professor", "담당교수"], ["classroom", "강의실"], ["schedule_period", "교시 시간표"], ["schedule_time", "실제 시간표"], ["period_type", "시간표 유형"], ["class_division", "수업구분"], ["class_type", "수업유형"], ["grading", "성적평가"],
 ] as const;
@@ -17,17 +17,18 @@ export default function AdminCoursesPage() {
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<"completion_type" | "completion_area">("completion_type");
   const [draftSearch, setDraftSearch] = useState("");
   const [editing, setEditing] = useState<CourseRow | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    const response = await fetch(`/api/admin/courses?page=${page}&search=${encodeURIComponent(search)}`);
+    const response = await fetch(`/api/admin/courses?page=${page}&search=${encodeURIComponent(search)}&sort=${sort}`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.message);
     setCourses(result.data); setCount(result.count);
-  }, [page, search]);
+  }, [page, search, sort]);
   useEffect(() => {
     const timer = window.setTimeout(() => { load().catch((caught) => setError(caught.message)); }, 0);
     return () => window.clearTimeout(timer);
@@ -48,8 +49,8 @@ export default function AdminCoursesPage() {
   }
   return <AdminShell title="교과목 관리">
     {message && <AdminNotice>{message}</AdminNotice>}{error && <AdminNotice error>{error}</AdminNotice>}
-    <div className={styles.toolbar}><input value={draftSearch} onChange={(event) => setDraftSearch(event.target.value)} placeholder="교과목명 또는 교수명" /><button onClick={() => { setPage(1); setSearch(draftSearch); }}>검색</button><button className={styles.secondary} onClick={() => { setEditing({ ...EMPTY, id: Date.now() }); setIsNew(true); }}>+ 교과목 추가</button></div>
-    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>교과목명</th><th>담당교수</th><th>이수구분</th><th>이수영역</th><th>학점</th><th>수강가격</th><th>정원</th><th>관리</th></tr></thead><tbody>{courses.map((course) => <tr key={course.id}><td>{course.course_name}</td><td>{course.professor}</td><td>{course.completion_type}</td><td>{course.completion_area}</td><td>{course.credits}</td><td>₩{formatPrice(Number(course.price))}</td><td>{course.capacity}</td><td><button onClick={() => { setEditing({ ...course }); setIsNew(false); }}>수정</button><button onClick={() => remove(course)}>삭제</button></td></tr>)}</tbody></table></div>
+    <div className={styles.toolbar}><input value={draftSearch} onChange={(event) => setDraftSearch(event.target.value)} placeholder="교과목명 또는 교수명" /><button onClick={() => { setPage(1); setSearch(draftSearch); }}>검색</button><select value={sort} onChange={(event) => { setPage(1); setSort(event.target.value as typeof sort); }}><option value="completion_type">이수구분순</option><option value="completion_area">이수영역순</option></select><button className={styles.secondary} onClick={() => { setEditing({ ...EMPTY, id: Date.now() }); setIsNew(true); }}>+ 교과목 추가</button></div>
+    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>교과목명</th><th>담당교수</th><th>이수구분</th><th>이수영역</th><th>학점</th><th>수강가격</th><th>정원</th><th>수강인원</th><th>관리</th></tr></thead><tbody>{courses.map((course) => <tr key={course.id}><td>{course.course_name}</td><td>{course.professor}</td><td>{course.completion_type}</td><td>{course.completion_area}</td><td>{course.credits}</td><td>₩{formatPrice(Number(course.price))}</td><td>{course.capacity}</td><td>{course.cart_count ?? 0}명</td><td><button onClick={() => { setEditing({ ...course }); setIsNew(false); }}>수정</button><button onClick={() => remove(course)}>삭제</button></td></tr>)}</tbody></table></div>
     <div className={styles.pagination}><button disabled={page === 1} onClick={() => setPage((current) => current - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(count / 20))}</span><button disabled={page >= Math.ceil(count / 20)} onClick={() => setPage((current) => current + 1)}>다음</button></div>
     {editing && <div className={styles.modalLayer}><div className={styles.modal}><h2>{isNew ? "교과목 추가" : "교과목 수정"}</h2><div className={styles.form}>{NUMBER_FIELDS.map(([key, label]) => <label key={key}>{label}<input type="number" value={Number(editing[key] ?? 0)} disabled={!isNew && key === "id"} onChange={(event) => setEditing({ ...editing, [key]: Number(event.target.value) })} /></label>)}{TEXT_FIELDS.map(([key, label]) => <label key={key}>{label}<input value={String(editing[key] ?? "")} onChange={(event) => setEditing({ ...editing, [key]: event.target.value })} /></label>)}<label>원어강의<select value={editing.foreign_language ? "true" : "false"} onChange={(event) => setEditing({ ...editing, foreign_language: event.target.value === "true" })}><option value="false">아니오</option><option value="true">예</option></select></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setEditing(null)}>취소</button><button onClick={save}>저장</button></div></div></div></div>}
   </AdminShell>;
