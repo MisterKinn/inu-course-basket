@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AdminNotice, AdminShell } from "@/components/admin/admin-shell";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatPrice } from "@/lib/types";
 import styles from "../admin.module.css";
 
@@ -23,6 +24,7 @@ export default function AdminCoursesPage() {
   const [isNew, setIsNew] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pendingAction, setPendingAction] = useState<{ type: "save" } | { type: "delete"; course: CourseRow } | null>(null);
   const load = useCallback(async () => {
     const response = await fetch(`/api/admin/courses?page=${page}&search=${encodeURIComponent(search)}&sort=${sort}`);
     const result = await response.json();
@@ -34,24 +36,24 @@ export default function AdminCoursesPage() {
     return () => window.clearTimeout(timer);
   }, [load]);
   async function save() {
-    if (!editing || !window.confirm(isNew ? "이 교과목을 추가하시겠습니까?" : "변경 내용을 저장하시겠습니까?")) return;
+    if (!editing) return;
     const response = await fetch("/api/admin/courses", { method: isNew ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(editing) });
     const result = await response.json();
     if (!response.ok) return setError(result.message);
-    setEditing(null); setMessage(isNew ? "교과목을 추가했습니다." : "교과목을 수정했습니다."); await load();
+    setEditing(null); setPendingAction(null); setMessage(isNew ? "교과목을 추가했습니다." : "교과목을 수정했습니다."); await load();
   }
   async function remove(course: CourseRow) {
-    if (!window.confirm(`“${course.course_name}” 교과목을 삭제하시겠습니까?`)) return;
     const response = await fetch(`/api/admin/courses?id=${course.id}`, { method: "DELETE" });
     const result = await response.json();
     if (!response.ok) return setError(result.message);
-    setMessage("교과목을 삭제했습니다."); await load();
+    setPendingAction(null); setMessage("교과목을 삭제했습니다."); await load();
   }
   return <AdminShell title="교과목 관리">
     {message && <AdminNotice>{message}</AdminNotice>}{error && <AdminNotice error>{error}</AdminNotice>}
     <div className={styles.toolbar}><input value={draftSearch} onChange={(event) => setDraftSearch(event.target.value)} placeholder="교과목명 또는 교수명" /><button onClick={() => { setPage(1); setSearch(draftSearch); }}>검색</button><select value={sort} onChange={(event) => { setPage(1); setSort(event.target.value as typeof sort); }}><option value="completion_type">이수구분순</option><option value="completion_area">이수영역순</option></select><button className={styles.secondary} onClick={() => { setEditing({ ...EMPTY, id: Date.now() }); setIsNew(true); }}>+ 교과목 추가</button></div>
-    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>교과목명</th><th>담당교수</th><th>이수구분</th><th>이수영역</th><th>학점</th><th>수강가격</th><th>정원</th><th>수강인원</th><th>관리</th></tr></thead><tbody>{courses.map((course) => <tr key={course.id}><td>{course.course_name}</td><td>{course.professor}</td><td>{course.completion_type}</td><td>{course.completion_area}</td><td>{course.credits}</td><td>₩{formatPrice(Number(course.price))}</td><td>{course.capacity}</td><td>{course.cart_count ?? 0}명</td><td><button onClick={() => { setEditing({ ...course }); setIsNew(false); }}>수정</button><button onClick={() => remove(course)}>삭제</button></td></tr>)}</tbody></table></div>
+    <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>교과목명</th><th>담당교수</th><th>이수구분</th><th>이수영역</th><th>학점</th><th>수강가격</th><th>정원</th><th>수강인원</th><th>관리</th></tr></thead><tbody>{courses.map((course) => <tr key={course.id}><td>{course.course_name}</td><td>{course.professor}</td><td>{course.completion_type}</td><td>{course.completion_area}</td><td>{course.credits}</td><td>₩{formatPrice(Number(course.price))}</td><td>{course.capacity}</td><td>{course.cart_count ?? 0}명</td><td><button onClick={() => { setEditing({ ...course }); setIsNew(false); }}>수정</button><button onClick={() => setPendingAction({ type: "delete", course })}>삭제</button></td></tr>)}</tbody></table></div>
     <div className={styles.pagination}><button disabled={page === 1} onClick={() => setPage((current) => current - 1)}>이전</button><span>{page} / {Math.max(1, Math.ceil(count / 20))}</span><button disabled={page >= Math.ceil(count / 20)} onClick={() => setPage((current) => current + 1)}>다음</button></div>
-    {editing && <div className={styles.modalLayer}><div className={styles.modal}><h2>{isNew ? "교과목 추가" : "교과목 수정"}</h2><div className={styles.form}>{NUMBER_FIELDS.map(([key, label]) => <label key={key}>{label}<input type="number" value={Number(editing[key] ?? 0)} disabled={!isNew && key === "id"} onChange={(event) => setEditing({ ...editing, [key]: Number(event.target.value) })} /></label>)}{TEXT_FIELDS.map(([key, label]) => <label key={key}>{label}<input value={String(editing[key] ?? "")} onChange={(event) => setEditing({ ...editing, [key]: event.target.value })} /></label>)}<label>원어강의<select value={editing.foreign_language ? "true" : "false"} onChange={(event) => setEditing({ ...editing, foreign_language: event.target.value === "true" })}><option value="false">아니오</option><option value="true">예</option></select></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setEditing(null)}>취소</button><button onClick={save}>저장</button></div></div></div></div>}
+    {editing && <div className={styles.modalLayer}><div className={styles.modal}><h2>{isNew ? "교과목 추가" : "교과목 수정"}</h2><div className={styles.form}>{NUMBER_FIELDS.map(([key, label]) => <label key={key}>{label}<input type="number" value={Number(editing[key] ?? 0)} disabled={!isNew && key === "id"} onChange={(event) => setEditing({ ...editing, [key]: Number(event.target.value) })} /></label>)}{TEXT_FIELDS.map(([key, label]) => <label key={key}>{label}<input value={String(editing[key] ?? "")} onChange={(event) => setEditing({ ...editing, [key]: event.target.value })} /></label>)}<label>원어강의<select value={editing.foreign_language ? "true" : "false"} onChange={(event) => setEditing({ ...editing, foreign_language: event.target.value === "true" })}><option value="false">아니오</option><option value="true">예</option></select></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setEditing(null)}>취소</button><button onClick={() => setPendingAction({ type: "save" })}>저장</button></div></div></div></div>}
+    <ConfirmDialog open={pendingAction !== null} title={pendingAction?.type === "delete" ? "교과목 삭제" : isNew ? "교과목 추가" : "교과목 수정"} description={pendingAction?.type === "delete" ? `“${pendingAction.course.course_name}” 교과목을 삭제하시겠습니까? 삭제 후에는 복구할 수 없습니다.` : isNew ? "입력한 내용으로 새 교과목을 추가하시겠습니까?" : "변경한 교과목 정보를 저장하시겠습니까?"} confirmLabel={pendingAction?.type === "delete" ? "삭제" : "저장"} danger={pendingAction?.type === "delete"} onCancel={() => setPendingAction(null)} onConfirm={() => pendingAction?.type === "delete" ? remove(pendingAction.course) : save()} />
   </AdminShell>;
 }
