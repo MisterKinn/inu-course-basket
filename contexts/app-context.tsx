@@ -118,7 +118,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     };
     client.auth.getUser().then(({ data }) => syncSession(data.user));
-    const { data } = client.auth.onAuthStateChange((_event, session) => syncSession(session?.user ?? null));
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => void syncSession(session?.user ?? null), 0);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 

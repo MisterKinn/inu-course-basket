@@ -1,6 +1,5 @@
 "use client";
 
-import { loadTossPayments } from "@tosspayments/tosspayments-sdk";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AccountSidebar } from "@/components/account-sidebar";
@@ -44,6 +43,7 @@ export default function CartPage() {
     if (!clientKey) return notify("토스페이먼츠 클라이언트 키가 설정되지 않았습니다.");
     setPaying(true);
     try {
+      const { loadTossPayments } = await import("@tosspayments/tosspayments-sdk");
       const tossPayments = await loadTossPayments(clientKey);
       const payment = tossPayments.payment({ customerKey: user.id });
       await payment.requestPayment({
