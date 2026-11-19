@@ -49,7 +49,7 @@ export default function CartPage() {
       await payment.requestPayment({
         method: "CARD",
         amount: { currency: "KRW", value: totalPrice },
-        orderId: `INU-${Date.now()}`,
+        orderId: `INU-${crypto.randomUUID()}`,
         orderName: "인천대학교 기초교육원 교양 교과목 결제",
         successUrl: `${window.location.origin}/payment/success`,
         failUrl: `${window.location.origin}/payment/fail`,

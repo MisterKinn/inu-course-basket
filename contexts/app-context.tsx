@@ -81,6 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [selectedAllowsCart, setSelectedAllowsCart] = useState(true);
 
   const notify = useCallback((message: string) => setToast(message), []);
+  const showLogin = useCallback(() => setLoginOpen(true), []);
   const refreshAccount = useCallback(async () => {
     if (!user) return;
     const account = await fetchAccountData(user.id);
@@ -97,10 +98,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return;
     }
+    let cancelled = false;
+    let coursesLoaded = false;
+    let accountLoaded = false;
+    const finishLoading = () => {
+      if (!cancelled && coursesLoaded && accountLoaded) setLoading(false);
+    };
     client.from("courses").select("*").order("id").then(({ data, error }) => {
+      if (cancelled) return;
       if (error) setLoadError(`과목 데이터를 불러오지 못했습니다: ${error.message}`);
       else setCourses((data as CourseRow[]).map(toCourse));
-      setLoading(false);
+      coursesLoaded = true;
+      finishLoading();
     });
     const syncSession = async (authUser: Parameters<typeof toAppUser>[0] | null) => {
       setUser(authUser ? toAppUser(authUser) : null);
@@ -117,11 +126,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setToast(`계정 데이터를 불러오지 못했습니다: ${(error as Error).message}`);
       }
     };
-    client.auth.getUser().then(({ data }) => syncSession(data.user));
+    client.auth.getUser().then(async ({ data }) => {
+      await syncSession(data.user);
+      if (cancelled) return;
+      accountLoaded = true;
+      finishLoading();
+    });
     const { data } = client.auth.onAuthStateChange((_event, session) => {
       window.setTimeout(() => void syncSession(session?.user ?? null), 0);
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      cancelled = true;
+      data.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -198,7 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: AppContextValue = {
     courses, cartIds, cartCourses, orders, user, loading, loadError, totalCredits, totalPrice,
-    selected, selectedAllowsCart, setSelected, showLogin: () => setLoginOpen(true), login, logout,
+    selected, selectedAllowsCart, setSelected, showLogin, login, logout,
     toggleCart, clearCart, refreshAccount, deleteOrder, notify,
   };
 

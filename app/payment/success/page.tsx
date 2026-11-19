@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useApp } from "@/contexts/app-context";
@@ -11,6 +11,8 @@ function PaymentSuccessContent() {
   const router = useRouter();
   const { refreshAccount, notify } = useApp();
   const [error, setError] = useState("");
+  const confirmationStarted = useRef(false);
+
   useEffect(() => {
     const paymentKey = params.get("paymentKey");
     const orderId = params.get("orderId");
@@ -19,6 +21,9 @@ function PaymentSuccessContent() {
       queueMicrotask(() => setError("결제 결과 정보가 올바르지 않습니다."));
       return;
     }
+    if (confirmationStarted.current) return;
+    confirmationStarted.current = true;
+
     (async () => {
       const client = getSupabaseBrowserClient();
       if (!client) throw new Error("Supabase 연결 정보가 없습니다.");
