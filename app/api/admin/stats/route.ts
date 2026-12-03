@@ -1,20 +1,15 @@
+import { queryPages } from "@/lib/query-pages";
 import { NextResponse } from "next/server";
-import { adminError, requireAdmin } from "@/lib/admin-api";
+import { withAdmin } from "@/lib/admin-api";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export async function GET(request: Request) {
-  const unauthorized = await requireAdmin();
-  if (unauthorized) return unauthorized;
-  try {
+export const GET = withAdmin(async (request) => {
     const client = getSupabaseAdminClient();
-    const [{ data: orders, error }, { data: items, error: itemError }, { data: courses, error: courseError }] = await Promise.all([
-      client.from("orders").select("id,user_id,ordered_at,total_credits,total_price,status"),
-      client.from("order_items").select("order_id,course_id,course_name,professor,credits,price"),
-      client.from("courses").select("id,completion_type"),
+    const [orders, items, courses] = await Promise.all([
+      queryPages((from, to) => client.from("orders").select("id,user_id,ordered_at,total_credits,total_price,status").order("id").range(from, to)),
+      queryPages((from, to) => client.from("order_items").select("order_id,course_id,course_name,professor,credits,price").order("id").range(from, to)),
+      queryPages((from, to) => client.from("courses").select("id,completion_type").order("id").range(from, to)),
     ]);
-    if (error) throw error;
-    if (itemError) throw itemError;
-    if (courseError) throw courseError;
     const params = new URL(request.url).searchParams;
     if (params.get("export") === "1") {
       const from = params.get("from");
@@ -77,5 +72,4 @@ export async function GET(request: Request) {
       })),
       popular: [...popular.values()].sort((a, b) => b.count - a.count).slice(0, 10),
     });
-  } catch (error) { return adminError(error); }
-}
+});

@@ -9,3 +9,8 @@ supabase/.temp/
 .DS_Store
 *.log
 *.tsbuildinfo
+test-results/
+playwright-report/
+coverage/
+# Private original requirements contain a credential; do not publish.
+/INU교양과목장바구니 서비스 개발 문서.md

@@ -22,6 +22,7 @@ export function createAdminSessionToken() {
 export function verifyAdminSessionToken(token?: string) {
   if (!token) return false;
   try {
+    if (!/^\d{10,11}\.[A-Za-z0-9_-]{43}$/.test(token)) return false;
     const [expiresAt, signature] = token.split(".");
     if (!expiresAt || !signature || Number(expiresAt) <= Date.now() / 1000) return false;
     const expected = Buffer.from(sign(expiresAt));

@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="ko"><body><AppProvider>{children}</AppProvider></body></html>;
+  return <html lang="ko" data-scroll-behavior="smooth"><body><AppProvider>{children}</AppProvider></body></html>;
 }

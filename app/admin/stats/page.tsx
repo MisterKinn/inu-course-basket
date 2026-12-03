@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AdminNotice, AdminShell } from "@/components/admin/admin-shell";
+import { toCsv } from "@/lib/csv";
+import { useDialog } from "@/hooks/use-dialog";
 import { formatPrice } from "@/lib/types";
 import styles from "../admin.module.css";
 
@@ -19,6 +21,7 @@ export default function AdminStatsPage() {
   const [data, setData] = useState<Stats | null>(null);
   const [error, setError] = useState("");
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const dialog = useDialog(downloadOpen, () => setDownloadOpen(false));
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
@@ -49,7 +52,7 @@ export default function AdminStatsPage() {
     }
     const headers = ["주문번호", "회원ID", "신청일시", "상태", "주문학점", "주문금액", "교과목명", "담당교수", "교과목학점", "교과목금액"];
     const rows = result.data.map((row: Record<string, unknown>) => [row.order_id, row.user_id, row.ordered_at, row.status, row.order_total_credits, row.order_total_price, row.course_name, row.professor, row.credits, row.item_price]);
-    const csv = [headers, ...rows].map((row) => row.map((cell: unknown) => `"${String(cell ?? "").replaceAll('"', '""')}"`).join(",")).join("\n");
+    const csv = toCsv([headers, ...rows]);
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -80,6 +83,6 @@ export default function AdminStatsPage() {
       <h2>인기 교과목 TOP 10</h2>
       <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>순위</th><th>교과목명</th><th>담당교수</th><th>신청 횟수</th><th>총 수강가격</th></tr></thead><tbody>{data?.popular.map((item, index) => <tr key={`${item.name}-${item.professor}`}><td>{index + 1}</td><td>{item.name}</td><td>{item.professor}</td><td>{item.count}</td><td>₩{formatPrice(item.revenue)}</td></tr>)}</tbody></table></div>
     </div>
-    {downloadOpen && <div className={styles.modalLayer} onClick={() => setDownloadOpen(false)}><div className={styles.modal} onClick={(event) => event.stopPropagation()}><h2>정산 기간 선택</h2><div className={styles.form}><label>시작일<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>종료일<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setDownloadOpen(false)}>취소</button><button className={styles.primary} onClick={downloadCsv}>CSV 다운로드</button></div></div></div></div>}
+    {downloadOpen && <div className={styles.modalLayer} role="dialog" aria-modal="true" aria-labelledby="settlement-title" onClick={() => setDownloadOpen(false)}><div ref={dialog} tabIndex={-1} className={styles.modal} onClick={(event) => event.stopPropagation()}><h2 id="settlement-title">정산 기간 선택</h2><div className={styles.form}><label>시작일<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>종료일<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><div className={styles.formActions}><button className={styles.secondary} onClick={() => setDownloadOpen(false)}>취소</button><button className={styles.primary} onClick={() => { void downloadCsv().catch(() => setError("정산 데이터를 내려받지 못했습니다. 다시 시도해 주세요.")); }}>CSV 다운로드</button></div></div></div></div>}
   </AdminShell>;
 }

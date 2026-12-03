@@ -12,7 +12,7 @@ export function SiteHeader() {
     <nav>
       <Link href="/orders">신청내역</Link>
       <Link className={styles.cartLink} href="/cart">장바구니 {cartIds.length > 0 && <b>{cartIds.length}</b>}</Link>
-      {user ? <div className={styles.profile}><span>{user.avatar ? <Image src={user.avatar} alt="" width={30} height={30} /> : user.name.slice(0, 1)}</span><div><strong>{user.name}</strong><button onClick={logout}>로그아웃</button></div></div> : <button className={styles.loginButton} onClick={showLogin}>로그인</button>}
+      {user ? <div className={styles.profile} tabIndex={0} aria-label="계정 메뉴"><span>{user.avatar ? <Image src={user.avatar} alt="" width={30} height={30} /> : user.name.slice(0, 1)}</span><div><strong>{user.name}</strong><button onClick={logout}>로그아웃</button></div></div> : <button className={styles.loginButton} onClick={showLogin}>로그인</button>}
     </nav>
   </header>;
 }

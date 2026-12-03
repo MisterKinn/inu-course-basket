@@ -58,7 +58,21 @@ npm run db:import
 
 ```bash
 npm run lint
+npm test
 npm run build
+E2E_PRODUCTION=1 npm run test:e2e
 ```
+
+브라우저 테스트를 처음 실행할 때 `npx playwright install chromium`이 필요합니다. E2E는 Supabase·Toss 응답을 모의 처리하며 실제 결제나 운영 데이터 생성은 하지 않습니다. SQL 권한 테스트는 PGlite에서 실행합니다.
+
+## 데이터 접근 경계
+
+- `AppProvider`는 화면 컨텍스트를 제공하고, `useCourses`와 `useAccount`가 조회·인증·동기화를 담당합니다.
+- 브라우저는 공개 과목과 본인 장바구니·주문을 RLS 범위에서 조회하고, 본인 장바구니 변경·주문 삭제만 직접 수행합니다.
+- 결제 주문 생성은 서버의 공급자 검증과 `complete_paid_checkout_for_user` RPC를 거칩니다. 관리자 API는 서명 쿠키 확인 후 서버 전용 service role을 사용합니다.
+- `20261125090000_payment_permissions.sql`은 직접 주문 쓰기를 차단하고 결제 저장의 스냅샷·멱등성을 강화합니다. 기존 데이터는 삭제하지 않습니다.
+- 통계는 페이지별로 읽어 서버에서 집계합니다. 대용량 DB 집계 전환과 결제 전 불변 주문 스냅샷은 후속 과제입니다.
+
+검증 근거와 남은 위험은 [리팩토링 기록](./REFACTORING.md)을 참고하세요.
 
 기획과 구현 근거는 [서비스 개발 문서](./서비스_개발_문서.md)를 참고하세요.

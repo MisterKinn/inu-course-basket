@@ -2,68 +2,9 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
-type TossPayment = {
-  paymentKey?: string;
-  orderId?: string;
-  totalAmount?: number;
-  status?: string;
-};
-
-type TossError = {
-  code?: string;
-  message?: string;
-};
-
-const PROCESSING_ERROR_CODES = new Set(["ALREADY_PROCESSING_REQUEST", "IDEMPOTENT_REQUEST_PROCESSING"]);
-const PROCESSED_ERROR_CODES = new Set(["ALREADY_PROCESSED_PAYMENT", "ALREADY_COMPLETED_PAYMENT"]);
-
-function wait(milliseconds: number) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-async function getTossPayment(paymentKey: string, authorization: string) {
-  const response = await fetch(`https://api.tosspayments.com/v1/payments/${encodeURIComponent(paymentKey)}`, {
-    headers: { Authorization: authorization },
-    cache: "no-store",
-  });
-  return { response, result: await response.json() as TossPayment & TossError };
-}
-
-function isMatchingCompletedPayment(payment: TossPayment, paymentKey: string, orderId: string, amount: number) {
-  return payment.status === "DONE"
-    && payment.paymentKey === paymentKey
-    && payment.orderId === orderId
-    && payment.totalAmount === amount;
-}
-
-async function confirmTossPayment(paymentKey: string, orderId: string, amount: number, authorization: string) {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    const response = await fetch("https://api.tosspayments.com/v1/payments/confirm", {
-      method: "POST",
-      headers: {
-        Authorization: authorization,
-        "Content-Type": "application/json",
-        "Idempotency-Key": orderId,
-      },
-      body: JSON.stringify({ paymentKey, orderId, amount }),
-    });
-    const result = await response.json() as TossPayment & TossError;
-    if (response.ok) return result;
-
-    if (PROCESSED_ERROR_CODES.has(result.code ?? "") || PROCESSING_ERROR_CODES.has(result.code ?? "")) {
-      const payment = await getTossPayment(paymentKey, authorization);
-      if (payment.response.ok && isMatchingCompletedPayment(payment.result, paymentKey, orderId, amount)) return payment.result;
-    }
-
-    if (PROCESSING_ERROR_CODES.has(result.code ?? "") && attempt < 3) {
-      await wait(400 * (attempt + 1));
-      continue;
-    }
-
-    throw new Error(result.message ?? "토스페이먼츠 결제 승인에 실패했습니다.");
-  }
-  throw new Error("결제 승인이 아직 처리 중입니다. 잠시 후 다시 확인해 주세요.");
-}
+import { confirmTossPayment, isMatchingCompletedPayment } from "@/lib/payments/toss";
+import { InputError, readJsonObject } from "@/lib/http";
+import { parsePaymentRequest } from "@/lib/payments/request";
 
 export async function POST(request: Request) {
   try {
@@ -73,10 +14,7 @@ export async function POST(request: Request) {
     const secretKey = process.env.TOSS_SECRET_KEY;
     if (!authorization?.startsWith("Bearer ")) return NextResponse.json({ message: "로그인이 필요합니다." }, { status: 401 });
     if (!url || !anonKey || !secretKey) return NextResponse.json({ message: "결제 서버 환경 변수가 설정되지 않았습니다." }, { status: 503 });
-    const body = await request.json() as { paymentKey?: string; orderId?: string; amount?: number };
-    if (!body.paymentKey || !body.orderId || !Number.isInteger(body.amount) || Number(body.amount) <= 0) {
-      return NextResponse.json({ message: "결제 승인 요청이 올바르지 않습니다." }, { status: 400 });
-    }
+    const body = parsePaymentRequest(await readJsonObject(request));
     const client = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: { user }, error: userError } = await client.auth.getUser(authorization.slice(7));
     if (userError || !user) return NextResponse.json({ message: "로그인이 만료되었습니다." }, { status: 401 });
@@ -132,6 +70,6 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ paymentKey: tossResult.paymentKey, orderId: completedOrderId, totalAmount: tossResult.totalAmount });
   } catch (error) {
-    return NextResponse.json({ message: error instanceof Error ? error.message : "결제 승인 중 오류가 발생했습니다." }, { status: 500 });
+    return NextResponse.json({ message: error instanceof InputError ? error.message : "결제 승인 중 오류가 발생했습니다. 잠시 후 다시 확인해 주세요." }, { status: error instanceof InputError ? 400 : 500 });
   }
 }

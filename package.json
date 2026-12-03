@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
     "db:import": "node --env-file=.env.local scripts/import-courses.mjs"
   },
   "dependencies": {
-    "@supabase/ssr": "0.8.0",
     "@supabase/supabase-js": "2.81.1",
     "@tosspayments/tosspayments-sdk": "^2.10.0",
     "next": "16.4.6",
@@ -19,11 +20,16 @@
     "recharts": "^3.10.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "typescript": "^5"
+    "jsdom": "^29.1.1",
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

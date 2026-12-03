@@ -1,0 +1,10 @@
+.env*
+*.md
+tests/
+test-results/
+playwright-report/
+coverage/
+/supabase/
+playwright.config.ts
+vitest.config.mts
+*.tsbuildinfo
